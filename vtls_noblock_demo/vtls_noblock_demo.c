@@ -18,7 +18,11 @@
 #include "qcm_vtls.h"
 #include "qosa_log.h"
 #include "qosa_sockets.h"
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+#include "qosa_wlan.h"
+#else
 #include "qosa_datacall.h"
+#endif
 #include "unirtos_app_init_registry.h"
 
 #include <stdio.h>
@@ -44,7 +48,66 @@
 /*===========================================================================
  *
  ===========================================================================*/
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 
+static qosa_sem_t  wifi_sem = QOSA_NULL;
+
+static void qcm_socket_app_wifi_event_cb(void *param)
+{
+    qosa_wlan_event_msg_t  *event_info = (qosa_wlan_event_msg_t *)param;
+
+    switch(event_info->event)
+    {
+    case QOSA_WLAN_EVT_STA_CONNECTED:
+        {
+            QLOGI("wlan connected!\n");
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_GOT_IP:
+        {
+            QLOGI("wlan got ip!\n");
+            QLOGI("wifi_sem=%p\n", wifi_sem);
+            if(wifi_sem != QOSA_NULL)
+                qosa_sem_release(wifi_sem);
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_DISCONNECTED:
+        {
+            QLOGI("wlan disconnected!\n");            
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_PASSWORD_WRONG:
+    case QOSA_WLAN_EVT_STA_NO_AP_FOUND:
+    case QOSA_WLAN_EVT_STA_CONNECT_FAILED:
+        {
+            QLOGI("wlan connect failed!\n");
+        }
+        break;
+    default:
+        break;
+    }
+}
+static int qcm_socket_app_wifi_active(void)
+{
+    qosa_wlan_network_t  wlan_cfg = {0};
+    qosa_wlan_sta_config_t sta_cfg = {0};
+    qosa_wlan_driver_init();
+
+    sta_cfg.dhcp_enabled = QOSA_TRUE;    
+    qosa_memcpy(sta_cfg.ssid, "cbq666", qosa_strlen("cbq666"));
+    qosa_memcpy(sta_cfg.pwd, "12345678", qosa_strlen("12345678"));
+    sta_cfg.ip.ipv4.addr_type = QOSA_WLAN_ADDR_TYPE_DHCP;
+
+    wlan_cfg.mode = QOSA_WLAN_MODE_STA;
+    wlan_cfg.sta_cfg = &sta_cfg;
+    
+    qosa_wlan_register_status_cb(qcm_socket_app_wifi_event_cb);
+
+    qosa_wlan_start(&wlan_cfg);
+    
+    return 0;
+}
+#else
 /**
  * @brief Check and activate PDP
  *
@@ -81,7 +144,7 @@ static int unir_vtls_noblock_datacall_active(void)
     }
     return 0;
 }
-
+#endif
 /**
  * @brief Get IP address corresponding to hostname through DNS resolution
  *
@@ -95,17 +158,29 @@ static int unir_vtls_noblock_datacall_active(void)
  */
 static int unir_vtls_noblock_dns(char *hostname, char *ip, qosa_uint32_t ip_len)
 {
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    struct qosa_addrinfo_s hints, *result = QOSA_NULL;
+#else
     struct addrinfo     hints = {0};
     struct addrinfo    *result = QOSA_NULL;
     struct sockaddr_in *ipv4 = QOSA_NULL;
+#endif
     int                 status = 0;
 
     QLOGD("hostname=%s", hostname);
 
     // DNS resolution configuration
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    hints.ai_family = QCM_AF_INET;
+#else
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
-    status = getaddrinfowithcid(hostname, QOSA_NULL, &hints, &result, VTLS_NOBLOCK_DEMO_PDPID);
+#endif
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    status = qosa_dns_syn_getaddrinfo(hostname, &hints, &result);
+#else
+    status = getaddrinfo_with_pcid(hostname, QOSA_NULL, &hints, &result, VTLS_BLOCK_DEMO_PDPID);
+#endif
     if (status != 0)
     {
         QLOGE("dns err=%d", status);
@@ -113,10 +188,19 @@ static int unir_vtls_noblock_dns(char *hostname, char *ip, qosa_uint32_t ip_len)
     }
 
     // Extract and convert IP address
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    qosa_strcpy(ip,result->ip_addr);
+#else
     ipv4 = (struct sockaddr_in *)result->ai_addr;
     inet_ntop(AF_INET, &(ipv4->sin_addr), ip, ip_len);
     QLOGD("ip=%s", ip);
+#endif
+
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    qosa_dns_result_free(result);
+#else
     freeaddrinfo(result);
+#endif
     return 0;
 }
 
@@ -347,6 +431,21 @@ static void unir_vtls_noblock_demo_thread(void *argv)
     QOSA_UNUSED(argv);
 
     qosa_task_sleep_sec(10);
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    qosa_sem_create(&wifi_sem, 0);
+    QOSA_ASSERT(wifi_sem != QOSA_NULL);
+    QLOGI("wifi_sem=%p\n", wifi_sem);
+    if(qcm_socket_app_wifi_active() != 0)
+    {
+        QLOGE("wlan error");
+        return;
+    }
+    qosa_sem_wait(wifi_sem, QOSA_WAIT_FOREVER);
+    QLOGI("wlan actived!\n");
+    qosa_wlan_dns_server_t dns_server[1]= {0};
+    qosa_strcpy(dns_server[0].address, "8.8.8.8");
+    qosa_wlan_set_dns_server(dns_server, 1);
+#else
     // Network activation
     ret = unir_vtls_noblock_datacall_active();
     if (ret != 0)
@@ -354,6 +453,7 @@ static void unir_vtls_noblock_demo_thread(void *argv)
         QLOGE("pdp err");
         return;
     }
+#endif
     // DNS resolution
     ret = unir_vtls_noblock_dns(VTLS_NOBLOCK_SERVER_NAME, remote_ip, INET_ADDRSTRLEN);
     if (ret != 0)
@@ -361,6 +461,7 @@ static void unir_vtls_noblock_demo_thread(void *argv)
         QLOGE("dns err");
         return;
     }
+#if !(defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     qosa_datacall_conn_t    conn = QOSA_NULL;
     qosa_datacall_ip_info_t info = {0};
 
@@ -375,7 +476,7 @@ static void unir_vtls_noblock_demo_thread(void *argv)
         QLOGE("get local ip error");
         return;
     }
-
+#endif
     // Traverse DNS returned address list, attempt to establish TCP connection
 
     // Use qcm_socket_create to create blocking socket
@@ -396,7 +497,11 @@ static void unir_vtls_noblock_demo_thread(void *argv)
 
     // Configure SSL connection related configuration information
     qosa_memset(&ssl_config, 0x00, sizeof(qcm_ssl_config_t));
-    ssl_config.ssl_version = QCM_SSL_VERSION_ALL;
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    ssl_config.ssl_version = QCM_SSL_VERSION_3; 
+#else
+    ssl_config.ssl_version = QCM_SSL_VERSION_ALL;  // Support TLS 3.0 to TLS 1.2
+#endif
     ssl_config.auth_mode = QCM_SSL_VERIFY_NULL;
     ssl_config.transport = QCM_SSL_TLS_PROTOCOL;
     ssl_config.socket_fd = client_socket;
