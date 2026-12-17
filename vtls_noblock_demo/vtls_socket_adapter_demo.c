@@ -18,9 +18,11 @@
 #include "qosa_log.h"
 #include "qcm_socket_adp.h"
 #include "qosa_asyn_dns.h"
-
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+#include "qosa_wlan.h"
+#else
 #include "qosa_datacall.h"
-
+#endif
 #include "qosa_buffer_block.h"
 #include "qosa_watermark.h"
 
@@ -157,7 +159,66 @@ static void socket_app_send_data(char *data, int data_len);
 /*===========================================================================
  *
  ===========================================================================*/
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 
+static qosa_sem_t  wifi_sem = QOSA_NULL;
+
+static void qcm_socket_app_wifi_event_cb(void *param)
+{
+    qosa_wlan_event_msg_t  *event_info = (qosa_wlan_event_msg_t *)param;
+
+    switch(event_info->event)
+    {
+    case QOSA_WLAN_EVT_STA_CONNECTED:
+        {
+            QLOGI("wlan connected!\n");
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_GOT_IP:
+        {
+            QLOGI("wlan got ip!\n");
+            QLOGI("wifi_sem=%p\n", wifi_sem);
+            if(wifi_sem != QOSA_NULL)
+                qosa_sem_release(wifi_sem);
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_DISCONNECTED:
+        {
+            QLOGI("wlan disconnected!\n");            
+        }
+        break;
+    case QOSA_WLAN_EVT_STA_PASSWORD_WRONG:
+    case QOSA_WLAN_EVT_STA_NO_AP_FOUND:
+    case QOSA_WLAN_EVT_STA_CONNECT_FAILED:
+        {
+            QLOGI("wlan connect failed!\n");
+        }
+        break;
+    default:
+        break;
+    }
+}
+static int qcm_socket_app_wifi_active(void)
+{
+    qosa_wlan_network_t  wlan_cfg = {0};
+    qosa_wlan_sta_config_t sta_cfg = {0};
+    qosa_wlan_driver_init();
+
+    sta_cfg.dhcp_enabled = QOSA_TRUE;    
+    qosa_memcpy(sta_cfg.ssid, "cbq666", qosa_strlen("cbq666"));
+    qosa_memcpy(sta_cfg.pwd, "12345678", qosa_strlen("12345678"));
+    sta_cfg.ip.ipv4.addr_type = QOSA_WLAN_ADDR_TYPE_DHCP;
+
+    wlan_cfg.mode = QOSA_WLAN_MODE_STA;
+    wlan_cfg.sta_cfg = &sta_cfg;
+    
+    qosa_wlan_register_status_cb(qcm_socket_app_wifi_event_cb);
+
+    qosa_wlan_start(&wlan_cfg);
+    
+    return 0;
+}
+#else
 /**
  * @brief Check and activate PDP
  *
@@ -194,7 +255,7 @@ static int unir_vtls_adapter_datacall_active(void)
     }
     return 0;
 }
-
+#endif
 /**
  * @brief Send socket application event report to message queue
  *
@@ -502,7 +563,11 @@ static qcm_sock_err_code socket_client_ssl_session_setup(socket_app_context_t *c
 
         // Initialize SSL configuration structure
         qosa_memset(&ssl_config, 0x00, sizeof(qcm_ssl_config_t));
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+        ssl_config.ssl_version = QCM_SSL_VERSION_3; 
+#else
         ssl_config.ssl_version = QCM_SSL_VERSION_ALL;  // Support up to TLS 1.2 version
+#endif
         ssl_config.auth_mode = QCM_SSL_VERIFY_NULL;    // Do not verify server certificate
         ssl_config.transport = QCM_SSL_TLS_PROTOCOL;   // Use TLS protocol for transmission
         ssl_config.socket_fd = context->sockfd;        // Set socket file descriptor
@@ -841,7 +906,11 @@ static int socket_app_socket_create(socket_app_context_t *context)
     hints.ai_family = QCM_AF_INET;
 
     // First perform DNS resolution
+#if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    if(qosa_dns_syn_getaddrinfo(context->hostname, &hints, &result) != QOSA_DNS_RESULT_OK)
+#else
     if (qosa_dns_syn_getaddrinfo(VTLS_ADAPTER_DEMO_SIMID, VTLS_ADAPTER_DEMO_PDPID, context->hostname, &hints, &result) != QOSA_DNS_RESULT_OK)
+#endif
     {
         QLOGE("qosa_dns_syn_getaddrinfo error");
         return -1;
@@ -854,7 +923,11 @@ static int socket_app_socket_create(socket_app_context_t *context)
         for (rp = result; rp != QOSA_NULL; rp = rp->ai_next)
         {
             // Use qcm_socket_create to create non-blocking socket
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+            sockfd = qcm_socket_create(rp->ai_family, QCM_SOCK_STREAM, QCM_TCP_PROTOCOL, 0, QOSA_FALSE);
+#else
             sockfd = qcm_socket_create(VTLS_ADAPTER_DEMO_SIMID, VTLS_ADAPTER_DEMO_PDPID, rp->ai_family, QCM_SOCK_STREAM, QCM_TCP_PROTOCOL, 0, QOSA_FALSE);
+#endif
             if (sockfd < 0)
             {
                 QLOGE("qcm_socket_create error");
