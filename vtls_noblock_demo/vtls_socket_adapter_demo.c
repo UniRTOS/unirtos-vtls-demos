@@ -947,7 +947,11 @@ static int socket_app_socket_create(socket_app_context_t *context)
             qosa_ip_addr_t ip_addr;
             // Convert IP address string to network byte order
             inet_pton(AF_INET, rp->ip_addr, &ip_addr.addr.ipv4_addr);
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+            ip_addr.ip_vsn = QOSA_IP_V4;
+#else
             ip_addr.ip_vsn = QOSA_PDP_IPV4;
+#endif
 
             // Use non-blocking method to establish TCP connection
             ret = qcm_socket_connect(sockfd, &ip_addr, context->hostport);
@@ -1029,7 +1033,19 @@ static void unir_vtls_adapter_demo_thread(void *argv)
     qosa_memset(context, 0, sizeof(socket_app_context_t));
     qosa_strcpy(context->hostname, VTLS_ADAPTER_SERVER_NAME);
     context->hostport = VTLS_ADAPTER_SERVER_PORT;
-
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+    
+    qosa_sem_create(&wifi_sem, 0);
+    QOSA_ASSERT(wifi_sem != QOSA_NULL);
+    QLOGI("wifi_sem=%p\n", wifi_sem);
+    if(qcm_socket_app_wifi_active() != 0)
+    {
+        QLOGE("wlan error");
+        return;
+    }
+    qosa_sem_wait(wifi_sem, QOSA_WAIT_FOREVER);
+    QLOGI("wlan actived!\n");
+#else
     // Network activation
     ret = unir_vtls_adapter_datacall_active();
     if (ret != 0)
@@ -1037,7 +1053,7 @@ static void unir_vtls_adapter_demo_thread(void *argv)
         QLOGE("pdp error");
         return;
     }
-
+#endif 
     // Create non-blocking socket
     sockfd = socket_app_socket_create(context);
     if (sockfd < 0)
