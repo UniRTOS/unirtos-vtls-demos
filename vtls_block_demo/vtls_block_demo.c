@@ -19,6 +19,8 @@
 #include "qosa_log.h"
 #include "qosa_sockets.h"
 #if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+#include "qcm_socket_adp.h"
+#include "qosa_asyn_dns.h"
 #include "qosa_wlan.h"
 #else
 #include "qosa_datacall.h"

@@ -19,6 +19,8 @@
 #include "qosa_log.h"
 #include "qosa_sockets.h"
 #if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+#include "qcm_socket_adp.h"
+#include "qosa_asyn_dns.h"
 #include "qosa_wlan.h"
 #else
 #include "qosa_datacall.h"
@@ -234,7 +236,11 @@ static int block_io_read(void *ctx, unsigned char *buf, qosa_size_t len)
 #ifdef CONFIG_QOSA_LINUX_PLATFORM_FUNC
         if (errno == EWOULDBLOCK)
 #else
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
         if (lwip_get_error(ssl_ctx->ssl_config.socket_fd) == EWOULDBLOCK)
+#else
+        if (errno == EWOULDBLOCK)
+#endif
 #endif
         {
             ret = QCM_VTLS_IO_ERR_SSL_WANT_READ;
@@ -288,7 +294,11 @@ static int block_io_write(void *ctx, const unsigned char *buf, qosa_size_t len)
 #ifdef CONFIG_QOSA_LINUX_PLATFORM_FUNC
         if (errno == EWOULDBLOCK)
 #else
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
         if (lwip_get_error(ssl_ctx->ssl_config.socket_fd) == EWOULDBLOCK)
+#else
+        if (errno == EWOULDBLOCK)
+#endif
 #endif
         {
             ret = QCM_VTLS_IO_ERR_SSL_WANT_WRITE;

@@ -946,8 +946,11 @@ static int socket_app_socket_create(socket_app_context_t *context)
             qosa_ip_addr_t ip_addr;
             // Convert IP address string to network byte order
             inet_pton(AF_INET, rp->ip_addr, &ip_addr.addr.ipv4_addr);
+#if (defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
+            ip_addr.ip_vsn = QOSA_IP_V4;
+#else
             ip_addr.ip_vsn = QOSA_PDP_IPV4;
-
+#endif
             // Use non-blocking method to establish TCP connection
             ret = qcm_socket_connect(sockfd, &ip_addr, context->hostport);
             if (ret == 0 || ret == QCM_SOCK_WODBLOCK)
