@@ -180,8 +180,10 @@ static int unir_vtls_noblock_dns(char *hostname, char *ip, qosa_uint32_t ip_len)
 #endif
 #if (defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     status = qosa_dns_syn_getaddrinfo(hostname, &hints, &result);
+#elif defined(CONFIG_QOSA_EIGEN718_PLATFORM_FUNC) || defined(CONFIG_QOSA_QCX216_PLATFORM_FUNC) || defined(CONFIG_QOSA_QCX217_PLATFORM_FUNC)
+    status = getaddrinfowithcid(hostname, QOSA_NULL, &hints, &result, VTLS_NOBLOCK_DEMO_PDPID);
 #else
-    status = getaddrinfo_with_pcid(hostname, QOSA_NULL, &hints, &result, VTLS_BLOCK_DEMO_PDPID);
+    status = getaddrinfo_with_pcid(hostname, QOSA_NULL, &hints, &result, VTLS_NOBLOCK_DEMO_PDPID);
 #endif
     if (status != 0)
     {
